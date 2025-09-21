@@ -1,57 +1,77 @@
-// #include <Arduino.h>
-// #include <ESP32Servo.h>
-
-// Servo myServo;
-// Servo myServo2;
-// int servoPin = 13;  // Change this to your servo pin
-// int canServoPin = 14;
-
-// void setup() {
-//   Serial.begin(9600);
-
-//   myServo.attach(servoPin);
-//   myServo2.attach(canServoPin);
-
-//   myServo.write(90);  // Start at 90 degrees
-//   myServo2.write(90);
-
-//   Serial.println("Press 'd' in Serial Monitor to move servo to 45 degrees.");
-// }
-
-// void loop() {
-//   if (Serial.available() > 0) {
-//     char input = Serial.read();
-
-//     if (input == 'd') {
-//       Serial.println("Moving servo to 45°...");
-//       myServo.write(180);
-//       delay(500);
-//       myServo2.write(180);
-//     }
-//   }
-// }
-
 #include <Arduino.h>
+#include <ESP32Servo.h>
 
-const int relayPin = 26;  // Relay connected to pin 26
-bool relayState = false;  // Keeps track of relay state
+Servo slingServo;
+Servo canServo;
 
-void setup() {
-  Serial.begin(115200);       // Open serial at 115200 baud
-  pinMode(relayPin, OUTPUT);  // Set relay pin as output
-  digitalWrite(relayPin, LOW);
-  Serial.println("Arduino is ON and ready!");  // <-- New line
+const int servoPin = 13;      // Servo 1 pin
+const int canServoPin = 14;   // Servo 2 pin
+const int relayPin = 26;      // Relay control pin
+const int buzzerPin = 33;
+const int buttonPin = 32;     // Button connected here
+
+volatile bool isPressed = false;  // Flag set by interrupt
+bool relayState = false;          // Keeps track of relay state
+bool ran = false;
+
+// Interrupt Service Routine (ISR) for button press
+void IRAM_ATTR handleButtonPress() {
+  isPressed = true;  // Set flag
 }
 
-void loop() {
-  if (Serial.available()) {
-    char incomingChar = Serial.read();
+void setup() {
+  Serial.begin(115200);   // Match with platformio.ini -> monitor_speed = 115200
 
-    if (incomingChar == 'd' || incomingChar == 'D') {
-      relayState = !relayState;  // Toggle state
+  pinMode(buttonPin, INPUT_PULLUP);  // Use internal pull-up resistor
+  attachInterrupt(digitalPinToInterrupt(buttonPin), handleButtonPress, FALLING);
+
+  pinMode(relayPin, OUTPUT);
+  pinMode(buzzerPin, OUTPUT);
+
+  slingServo.attach(servoPin);
+  canServo.attach(canServoPin);
+
+  digitalWrite(relayPin, LOW);
+
+  slingServo.write(90);  // Start servos at neutral position
+  canServo.write(0);
+
+  Serial.println("Arduino is ON and ready!");
+  Serial.println("Press the button to activate servos and toggle relay.");
+}
+
+unsigned long lastPressTime = 0;
+const unsigned long debounceDelay = 250; // ms
+
+void loop() {
+  if(ran)
+    return;
+
+  if (isPressed) {
+    ran = true;
+
+    unsigned long now = millis();
+    if (now - lastPressTime > debounceDelay) {
+      lastPressTime = now;
+      isPressed = false;
+
+      Serial.println("Button pressed!");
+
+      // Move servos (optional: gradual movement)
+      slingServo.write(180);
+      delay(1000);
+      canServo.write(180);
+      delay(1000);
+
+            // Toggle relay
+      relayState = !relayState;
       digitalWrite(relayPin, relayState ? HIGH : LOW);
       Serial.print("Relay is now: ");
       Serial.println(relayState ? "ON" : "OFF");
+
+    } else {
+      // Ignore bounces
+      isPressed = false;
     }
   }
 }
