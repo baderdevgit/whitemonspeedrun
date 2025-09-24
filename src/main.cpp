@@ -14,15 +14,19 @@ volatile bool isPressed = false;  // Flag set by interrupt
 bool relayState = false;          // Keeps track of relay state
 bool ran = false;
 
+unsigned long lastPressTime = 0;
+const unsigned long debounceDelay = 250; // ms
+unsigned long bootTime = 0;              // store boot time
+
 // Interrupt Service Routine (ISR) for button press
 void IRAM_ATTR handleButtonPress() {
   isPressed = true;  // Set flag
 }
 
 void setup() {
-  Serial.begin(115200);   // Match with platformio.ini -> monitor_speed = 115200
+  Serial.begin(115200);
 
-  pinMode(buttonPin, INPUT_PULLUP);  // Use internal pull-up resistor
+  pinMode(buttonPin, INPUT_PULLUP);
   attachInterrupt(digitalPinToInterrupt(buttonPin), handleButtonPress, FALLING);
 
   pinMode(relayPin, OUTPUT);
@@ -32,45 +36,45 @@ void setup() {
   canServo.attach(canServoPin);
 
   digitalWrite(relayPin, LOW);
-
-  slingServo.write(90);  // Start servos at neutral position
+  slingServo.write(90);
   canServo.write(0);
+
+  bootTime = millis(); // Record boot time
 
   Serial.println("Arduino is ON and ready!");
   Serial.println("Press the button to activate servos and toggle relay.");
 }
 
-unsigned long lastPressTime = 0;
-const unsigned long debounceDelay = 250; // ms
-
 void loop() {
-  if(ran)
+  // Ignore presses too soon after boot (startup glitch filter)
+  if (millis() - bootTime < 500) {
+    isPressed = false;
+    return;
+  }
+
+  if (ran)
     return;
 
   if (isPressed) {
     ran = true;
-
     unsigned long now = millis();
+
     if (now - lastPressTime > debounceDelay) {
       lastPressTime = now;
       isPressed = false;
 
       Serial.println("Button pressed!");
 
-      // Move servos (optional: gradual movement)
       slingServo.write(180);
       delay(1000);
       canServo.write(180);
       delay(1000);
 
-            // Toggle relay
       relayState = !relayState;
       digitalWrite(relayPin, relayState ? HIGH : LOW);
       Serial.print("Relay is now: ");
       Serial.println(relayState ? "ON" : "OFF");
-
     } else {
-      // Ignore bounces
       isPressed = false;
     }
   }
